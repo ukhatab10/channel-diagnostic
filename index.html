@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Channel Diagnostic — why views are not coming, measured</title>
+<meta name="description" content="Paste a channel link. See measured signals from public data and your 3 fixes first. Signal Score with confidence, never an algorithm claim.">
+<style>
+/* Hallmark stamp: tokens only, no gradients, no emoji icons, sentence-case labels */
+:root{
+  --bg:#101114; --surface:#1f2026; --surface-2:#26272e; --line:#34363f;
+  --text:#f5f5f4; --muted:#c2c4c7; --faint:#a7a9ae;
+  --accent:#ff4e45; --accent-strong:#d63a32; --on-accent:#ffffff; --focus:#ff8a84;
+  --signal:#5eead4; --good:#4ade80; --warn:#fbbf24; --weak:#fb923c; --bad:#f87171;
+  --verified:#34d399; --interpretation:#60a5fa; --hypothesis:#fbbf24; --unknown:#94a3b8;
+  --notice-bg:#221d1a; --notice-line:#6b4a33; --notice-text:#f3e2cf;
+  --radius:20px; --radius-sm:12px;
+  --font-sans:ui-sans-system,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --font-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:16px;line-height:1.5}
+.wrap{max-width:720px;margin:0 auto;padding:20px 20px 64px}
+@media(min-width:1100px){.wrap{max-width:1060px}.layout{display:grid;grid-template-columns:minmax(0,720px) 300px;gap:40px;align-items:start}.rail{display:block!important;position:sticky;top:24px}}
+.rail{display:none}
+a{color:var(--signal)}
+button{font-family:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.topbar{display:flex;align-items:center;gap:12px;padding:6px 0 22px;flex-wrap:wrap}
+.logo{width:38px;height:38px;border-radius:10px;background:var(--accent);display:grid;place-items:center;flex:none}
+.logo svg{display:block}
+.brand{font-weight:700;font-size:19px;letter-spacing:-.01em}
+.demo-chip{margin-left:auto;background:var(--notice-bg);border:1px solid var(--notice-line);color:var(--notice-text);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600}
+h1{font-size:32px;line-height:1.15;margin:10px 0 10px;letter-spacing:-.02em;overflow-wrap:break-word}
+.lede{color:var(--muted);margin:0 0 24px;max-width:56ch}
+.audit-box{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+.audit-row{display:flex;gap:10px;flex-wrap:wrap}
+input[type=url]{flex:1 1 260px;min-height:56px;border-radius:var(--radius-sm);border:1px solid var(--line);background:var(--bg);color:var(--text);padding:0 16px;font-size:16px;font-family:inherit;min-width:0}
+input[type=url]::placeholder{color:var(--faint)}
+.btn{min-height:56px;border:0;border-radius:var(--radius-sm);background:var(--accent);color:var(--on-accent);font-size:16px;font-weight:700;padding:0 24px;transition:transform 90ms ease,background 160ms ease}
+.btn:hover{background:var(--accent-strong)}
+.btn:active{transform:scale(.97)}
+.btn-ghost{background:var(--surface-2);color:var(--text);border:1px solid var(--line)}
+.btn-ghost:hover{background:var(--surface);border-color:var(--faint)}
+.fine{color:var(--faint);font-size:14px;margin:14px 0 0}
+.sample-note{margin-top:14px;background:var(--notice-bg);border:1px solid var(--notice-line);color:var(--notice-text);border-radius:var(--radius-sm);padding:12px 14px;font-size:14px}
+section{margin-top:48px}
+.sec-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.sec-head h2{font-size:24px;margin:0;letter-spacing:-.01em}
+.sec-head p{margin:0;color:var(--muted);font-size:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+[hidden]{display:none!important}
+/* loading */
+.load-steps{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.load-steps li{display:flex;gap:12px;align-items:center;color:var(--faint);min-height:28px}
+.load-steps li .tick{width:24px;height:24px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;flex:none;color:transparent;font-size:14px;font-weight:700}
+.load-steps li.doing{color:var(--text)}
+.load-steps li.done{color:var(--muted)}
+.load-steps li.done .tick{border-color:var(--verified);color:var(--verified)}
+.load-count{margin-top:18px;color:var(--muted);font-size:14px}
+/* header + score */
+.chan{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.avatar{width:64px;height:64px;border-radius:50%;background:var(--surface-2);border:1px solid var(--line);display:grid;place-items:center;font-weight:700;font-size:22px;color:var(--signal);flex:none}
+.chan h2{margin:0;font-size:28px;letter-spacing:-.01em}
+.chan .meta{color:var(--muted);font-size:14px;margin-top:2px}
+.score-zone{display:grid;gap:8px;justify-items:center;text-align:center;padding:28px 20px 8px}
+.ring-wrap{position:relative;width:240px;height:240px}
+.ring-wrap svg{transform:rotate(-90deg)}
+.ring-num{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.ring-num .num{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:88px;font-weight:700;line-height:1}
+.ring-num .of{color:var(--faint);font-size:13px;margin-top:4px}
+.band{font-size:20px;font-weight:700;color:var(--warn)}
+.conf-chip{display:inline-flex;gap:8px;align-items:center;background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:14px;flex-wrap:wrap;justify-content:center}
+.hatch-key{display:inline-block;width:22px;height:12px;border:1px solid var(--unknown);border-radius:3px;background:repeating-linear-gradient(45deg,var(--unknown) 0 2px,transparent 2px 6px);vertical-align:-1px}
+.score-note{color:var(--muted);font-size:14px;max-width:52ch;margin:6px auto 0}
+.math-btn{background:none;border:0;color:var(--signal);font-size:14px;font-weight:600;padding:10px;min-height:44px}
+.drawer{display:grid;grid-template-rows:0fr;transition:grid-template-rows 220ms ease}
+.drawer.open{grid-template-rows:1fr}
+.drawer>div{overflow:hidden}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600}
+td.n,th.n{text-align:right;font-family:var(--font-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{height:8px;background:var(--surface-2);border-radius:99px;overflow:hidden;min-width:70px}
+.bar i{display:block;height:100%;border-radius:99px;background:var(--signal)}
+.bar i.low{background:var(--weak)} .bar i.mid{background:var(--warn)}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--muted);white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}
+.dot.v{background:var(--verified)}
+.dot.i{background:linear-gradient(90deg,var(--interpretation) 50%,transparent 50%);border:1px solid var(--interpretation)}
+.dot.h{border:2px solid var(--hypothesis);background:transparent}
+.dot.u{background:repeating-linear-gradient(45deg,var(--unknown) 0 2px,transparent 2px 5px);border:1px solid var(--unknown);border-radius:2px}
+/* fix cards */
+.fix{margin-bottom:16px;transition:transform 160ms ease,border-color 160ms ease}
+.fix:hover{transform:translateY(-2px);border-color:var(--faint)}
+.fix.first{border:1.5px solid var(--accent);box-shadow:0 0 0 4px rgba(255,78,69,.15)}
+.fix-top{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.prio{font-size:12px;font-weight:800;border-radius:999px;padding:4px 12px;background:var(--accent);color:var(--on-accent)}
+.prio.next{background:var(--surface-2);color:var(--text);border:1px solid var(--line)}
+.prio.test{background:transparent;color:var(--hypothesis);border:1px solid var(--hypothesis)}
+.fix h3{margin:0 0 8px;font-size:22px;letter-spacing:-.01em}
+.evidence{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:14px;color:var(--muted);margin:0 0 14px}
+.confbar{height:4px;background:var(--surface-2);border-radius:99px;overflow:hidden}
+.confbar i{display:block;height:100%;background:var(--signal)}
+.conf-cap{font-size:13px;color:var(--faint);margin:6px 0 14px}
+.do{background:var(--surface-2);border-radius:var(--radius-sm);padding:14px 16px;font-size:15px}
+.do b{display:block;margin-bottom:4px}
+.do .success{color:var(--muted);margin-top:8px;font-size:14px}
+.why-btn{background:none;border:0;color:var(--signal);font-weight:600;font-size:14px;padding:10px 0;min-height:44px}
+.why{color:var(--muted);font-size:14px}
+.why li{margin-bottom:6px}
+.rows{display:grid;gap:10px;margin-top:4px}
+.rowline{display:flex;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);padding:14px 16px;font-size:15px;flex-wrap:wrap}
+.rowline .lab{font-weight:700;font-size:13px;color:var(--faint)}
+/* chart */
+.chart{position:relative;height:220px;margin-top:8px}
+.bars{position:absolute;inset:0;display:flex;align-items:flex-end;gap:3px}
+.barcol{flex:1 1 0;min-width:0;height:100%;display:flex;align-items:flex-end;background:none;border:0;padding:0}
+.barcol i{display:block;width:100%;border-radius:4px 4px 0 0;background:var(--faint);transition:height 500ms cubic-bezier(.16,1,.3,1)}
+.barcol i.hot{background:var(--signal)}
+.barcol i.cold{background:var(--surface-2);border:1px solid var(--line);border-bottom:0}
+.barcol[aria-pressed=true] i{outline:2px solid var(--accent);outline-offset:1px}
+.median-line{position:absolute;left:0;right:0;border-top:2px dashed var(--signal);pointer-events:none}
+.median-line span{position:absolute;right:0;top:-22px;font-size:12px;color:var(--signal);font-family:var(--font-mono)}
+.band-line{position:absolute;left:0;right:0;border-top:1px dotted var(--faint);pointer-events:none}
+.chart-axis{display:flex;justify-content:space-between;color:var(--faint);font-size:12px;margin-top:8px}
+.bar-detail{margin-top:14px;background:var(--surface-2);border-radius:var(--radius-sm);padding:14px 16px;font-size:15px;min-height:56px}
+/* packaging */
+.pack-grid{display:grid;grid-template-columns:1fr;gap:20px}
+@media(min-width:640px){.pack-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.pack h3{margin:0 0 12px;font-size:17px}
+.thumb-list{display:grid;gap:12px}
+.thumb{display:flex;gap:12px;align-items:center;min-width:0}
+.thumb-art{width:112px;aspect-ratio:16/9;border-radius:8px;flex:none;display:grid;place-items:center;font-weight:800;font-size:13px;text-align:center;padding:6px;line-height:1.15;overflow:hidden}
+.thumb-art.best{background:#17352b;color:#a7f3d0;border:1px solid #245c49}
+.thumb-art.worst{background:#2a2b31;color:#9aa4ba;border:1px solid var(--line)}
+.thumb .t{min-width:0}
+.thumb .t div{font-size:14px;overflow-wrap:break-word}
+.badge{display:inline-block;font-family:var(--font-mono);font-size:12px;font-weight:700;border-radius:6px;padding:2px 8px;margin-top:4px;background:var(--surface-2);color:var(--signal)}
+.badge.low{color:var(--weak)}
+.diffs{margin:16px 0 0;padding-left:20px;color:var(--muted);font-size:15px}
+.diffs li{margin-bottom:6px}
+/* rhythm */
+.rhythm{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px}
+.rhythm .wk{display:grid;gap:4px}
+.rhythm .d{aspect-ratio:1;border-radius:3px;background:var(--surface-2)}
+.rhythm .d.on{background:var(--signal)}
+/* chips + plan */
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px}
+.chip b{color:var(--signal);font-family:var(--font-mono)}
+.plan{display:grid;gap:12px}
+.plan-card{display:flex;gap:16px}
+.plan-num{width:40px;height:40px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-weight:800;display:grid;place-items:center;flex:none;font-family:var(--font-mono)}
+.plan-card h3{margin:4px 0 4px;font-size:17px}
+.plan-card p{margin:0;color:var(--muted);font-size:15px}
+/* unknown */
+.unknown{border:1.5px dashed var(--unknown);background:var(--surface)}
+.unknown ul{margin:0;padding-left:20px;color:var(--muted)}
+.unknown li{margin-bottom:8px}
+.unknown b{color:var(--text)}
+/* share */
+.share-grid{display:grid;gap:20px}
+@media(min-width:640px){.share-grid{grid-template-columns:240px minmax(0,1fr);align-items:start}}
+#shareCanvas{width:240px;max-width:100%;height:auto;border-radius:var(--radius-sm);border:1px solid var(--line);display:block}
+.share-actions{display:grid;gap:10px;align-content:start}
+.handoff{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--radius);padding:20px;margin-top:16px}
+.handoff h3{margin:0 0 6px;font-size:19px}
+.handoff p{color:var(--muted);margin:0 0 14px}
+footer{margin-top:56px;border-top:1px solid var(--line);padding-top:20px;color:var(--faint);font-size:13px}
+footer p{margin:0 0 8px}
+.rail .card{padding:16px}
+.rail h3{margin:0 0 10px;font-size:15px}
+.rail ol{margin:0;padding-left:20px;color:var(--muted);font-size:14px}
+.rail li{margin-bottom:8px}
+.rail .mini{font-family:var(--font-mono);font-size:34px;font-weight:700}
+.reveal{opacity:0;transform:translateY(16px);transition:opacity 400ms ease,transform 400ms ease}
+.reveal.in{opacity:1;transform:none}
+.fix-anim{opacity:0;transform:translateY(24px)}
+.fix-anim.in{opacity:1;transform:none;transition:opacity 400ms ease,transform 400ms ease}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition:none!important;animation:none!important}
+  .reveal,.fix-anim{opacity:1;transform:none}
+}
+
+input[type=text]{flex:1 1 260px;min-height:56px;border-radius:var(--radius-sm);border:1px solid var(--line);background:var(--bg);color:var(--text);padding:0 16px;font-size:16px;font-family:inherit;min-width:0}
+input[type=text]::placeholder{color:var(--faint)}
+img.avatar{object-fit:cover;padding:0}
+img.thumb-art{background:var(--surface-2)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="logo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg></div>
+    <div class="brand">Channel Diagnostic</div>
+    <div class="demo-chip" id="modeChip">Live audit, public data</div>
+  </header>
+
+  <h1>Why are views not coming? Measure it, then fix 3 things first.</h1>
+  <p class="lede">Paste a channel link. This tool reads public signals, scores them with a published formula, and puts your 3 fixes first. It cannot see inside YouTube, and it never pretends to.</p>
+
+  <div class="audit-box">
+    <form id="auditForm" class="audit-row">
+      <input type="text" id="channelInput" placeholder="youtube.com/@yourchannel" aria-label="Channel link, handle, or video link" autocomplete="off" inputmode="url">
+      <button class="btn" type="submit" id="auditBtn">Audit this channel</button>
+    </form>
+    <p class="fine">Reads public data only. Nothing to sign in to. A channel link, @handle, channel ID, or any video link works.</p>
+    <div class="sample-note" id="statusNote" hidden></div>
+  </div>
+
+  <section id="loading" hidden aria-live="polite">
+    <div class="card">
+      <ol class="load-steps" id="loadSteps">
+        <li><span class="tick">✓</span>Finding channel</li>
+        <li><span class="tick">✓</span>Reading uploads</li>
+        <li><span class="tick">✓</span>Measuring each video against your median</li>
+        <li><span class="tick">✓</span>Looking at your thumbnails</li>
+        <li><span class="tick">✓</span>Working out your 3 fixes</li>
+      </ol>
+      <div class="load-count mono" id="loadCount">Reading public data…</div>
+    </div>
+  </section>
+
+  <div class="layout">
+  <main id="report" hidden>
+    <section aria-label="Channel summary" style="margin-top:32px">
+      <div class="card">
+        <div class="chan">
+          <img class="avatar" id="chanAvatar" alt="" width="64" height="64" hidden>
+          <div class="avatar" id="chanInitial" aria-hidden="true">?</div>
+          <div>
+            <h2 id="chanName">Channel</h2>
+            <div class="meta" id="chanMeta"></div>
+            <div class="meta" id="chanAuditMeta"></div>
+          </div>
+        </div>
+        <div class="score-zone" id="scoreZone">
+          <div class="ring-wrap">
+            <svg width="240" height="240" viewBox="0 0 240 240" role="img" aria-label="Signal Score ring: 9 checks, hatched arcs could not be measured">
+              <defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="transparent"/><line x1="0" y1="0" x2="0" y2="7" stroke="#94a3b8" stroke-width="2.5"/></pattern></defs>
+              <circle cx="120" cy="120" r="106" fill="none" stroke="#34363f" stroke-width="14"/>
+              <g id="ringArcs" fill="none" stroke-width="14"></g>
+            </svg>
+            <div class="ring-num"><div class="num" id="scoreNum">0</div><div class="of">Signal Score</div></div>
+          </div>
+          <div class="band" id="bandLabel"></div>
+          <div class="conf-chip" id="confChip"></div>
+          <p class="score-note" id="scoreNote"></p>
+          <button class="math-btn" id="mathBtn" aria-expanded="false">Show the math</button>
+        </div>
+        <div class="drawer" id="mathDrawer"><div>
+          <table aria-label="Signal Score math">
+            <thead><tr><th>Check</th><th class="n">Weight</th><th>Score</th><th>Evidence</th></tr></thead>
+            <tbody id="mathBody"></tbody>
+          </table>
+          <p class="fine">Signal Score is the weighted average of measured checks only. Unmeasured checks are left out, never filled with zero, and confidence drops instead. This is our published formula on public signals, not a YouTube metric.</p>
+        </div></div>
+        <span class="sr" aria-live="polite" id="scoreLive" style="position:absolute;left:-9999px"></span>
+      </div>
+    </section>
+
+    <section aria-label="Your 3 fixes" class="reveal">
+      <div class="sec-head"><h2>Fix these first</h2><p>The number matters less than these 3 fixes.</p></div>
+      <div id="fixList"></div>
+      <div class="rows" id="fixRows"></div>
+    </section>
+
+    <section aria-label="Outlier chart" class="reveal">
+      <div class="sec-head"><h2>Every video against your median</h2><p>Tap a bar for details.</p></div>
+      <div class="card">
+        <div class="chart" id="chart">
+          <div class="band-line" id="bandLine"></div>
+          <div class="median-line" id="medianLine"><span>1.0× median</span></div>
+          <div class="bars" id="bars"></div>
+        </div>
+        <div class="chart-axis"><span>Oldest</span><span class="mono" id="medianLabel"></span><span>Newest</span></div>
+        <div class="bar-detail" id="barDetail">Bars above 2× are teal. Bars under 0.5× are dim. The dotted line marks 1.2×, the level a fix has to beat.</div>
+        <button class="math-btn" id="tableBtn" aria-expanded="false">View as table</button>
+        <div class="drawer" id="tableDrawer"><div><div style="overflow-x:auto;max-height:320px;overflow-y:auto">
+          <table aria-label="Videos as table"><thead><tr><th>Video</th><th class="n">Views</th><th class="n">Outlier</th></tr></thead><tbody id="videoTable"></tbody></table>
+        </div></div></div>
+      </div>
+    </section>
+
+    <section aria-label="Packaging comparison" class="reveal">
+      <div class="sec-head"><h2>Packaging: best 5 vs worst 5</h2><p>Real thumbnails from public data.</p></div>
+      <div class="card">
+        <div class="pack-grid">
+          <div class="pack"><h3>Best 5</h3><div class="thumb-list" id="bestList"></div></div>
+          <div class="pack"><h3>Worst 5</h3><div class="thumb-list" id="worstList"></div></div>
+        </div>
+        <ul class="diffs" id="diffList"></ul>
+      </div>
+    </section>
+
+    <section aria-label="Upload rhythm" class="reveal">
+      <div class="sec-head"><h2>Upload rhythm, 12 weeks</h2><p id="rhythmText"></p></div>
+      <div class="card"><div class="rhythm" id="rhythm" role="img"></div></div>
+    </section>
+
+    <section aria-label="Niche and topics" class="reveal">
+      <div class="sec-head"><h2>What your titles say your niche is</h2><p>Most repeated title words, sized by count.</p></div>
+      <div class="card"><div class="chips" id="nicheChips"></div><p class="fine" id="nicheNote"></p></div>
+    </section>
+
+    <section aria-label="Next 3 videos" class="reveal">
+      <div class="sec-head"><h2>Your next 3 videos</h2><p>One change each. Success: median outlier of the 3 at or above 1.2×.</p></div>
+      <div class="plan" id="nextPlan"></div>
+    </section>
+
+    <section aria-label="What we cannot see" class="reveal">
+      <div class="sec-head"><h2>What we cannot see</h2><p>Honest limits, not fine print.</p></div>
+      <div class="card unknown">
+        <ul id="unknownList"></ul>
+        <p class="fine">Each of these needs your channel connected. Public data does not include them, so this audit does not guess them.</p>
+        <button class="btn btn-ghost" type="button" disabled style="min-height:48px">Connect later (coming)</button>
+      </div>
+    </section>
+
+    <section aria-label="Share your result" class="reveal">
+      <div class="sec-head"><h2>Share your result</h2><p>Score, confidence, and your number 1 fix.</p></div>
+      <div class="card">
+        <div class="share-grid">
+          <canvas id="shareCanvas" width="1080" height="1350" aria-label="Share card preview"></canvas>
+          <div class="share-actions">
+            <button class="btn" id="shareBtn" type="button">Share card</button>
+            <button class="btn btn-ghost" id="downloadBtn" type="button">Download PNG</button>
+            <p class="fine" id="shareMsg">The footer line stays on the card: measured from public data, not an algorithm score.</p>
+          </div>
+        </div>
+        <div class="handoff">
+          <h3>Plan your next video in Growth Agent</h3>
+          <p>Take your number 1 fix into the free topic tool and plan the video around it.</p>
+          <a class="btn" id="handoffLink" href="https://ukhatab10.github.io/youtube-growth-agent/" style="display:inline-flex;align-items:center;text-decoration:none">Open Growth Agent</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <aside class="rail" id="rail" hidden>
+    <div class="card">
+      <h3>Signal Score</h3>
+      <div class="mini" id="railScore">–</div>
+      <p class="fine" id="railConf"></p>
+      <h3 style="margin-top:18px">Your 3 fixes</h3>
+      <ol id="railFixes"></ol>
+    </div>
+  </aside>
+  </div>
+
+  <footer>
+    <p id="footerAudit">This audit reads public channel data. It cannot see how YouTube's system recommends videos, and nothing here is a prediction.</p>
+    <p>We read public channel data only. We do not store it. Audits are cached for 6 hours so repeat checks cost nothing.</p>
+    <p><a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a> · <a href="https://policies.google.com/privacy">Google Privacy Policy</a></p>
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   LAUNCH CONFIG — paste your deployed Cloudflare Worker URL here.
+   Example: "https://channel-diagnostic.YOUR-SUBDOMAIN.workers.dev"
+   Until this is replaced, audits run on clearly labelled sample data.
+   ============================================================ */
+const WORKER_URL = "https://REPLACE-WITH-YOUR-WORKER.workers.dev";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => n == null ? "hidden" : Number(n).toLocaleString("en-US");
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let REPORT = null;
+
+function bandColor(score){return score>=85?"var(--good)":score>=70?"#84cc16":score>=50?"var(--warn)":score>=30?"var(--weak)":"var(--bad)";}
+function tagChip(tag){
+  const cls={Verified:"v",Interpretation:"i",Hypothesis:"h",Unknown:"u"}[tag]||"u";
+  return `<span class="tag"><span class="dot ${cls}"></span>${esc(tag)}</span>`;
+}
+
+function render(r, sample){
+  REPORT = r;
+  $("loading").hidden = true;
+  $("report").hidden = false; $("rail").hidden = false;
+  $("modeChip").textContent = sample ? "Sample data — worker not connected" : "Live audit, public data";
+  const ch = r.channel;
+  $("chanName").textContent = ch.name;
+  $("chanMeta").textContent = [ch.handle, ch.subscribers==null ? "subscribers hidden" : fmt(ch.subscribers)+" subscribers", sample ? "sample channel, invented" : ""].filter(Boolean).join(" · ");
+  $("chanAuditMeta").textContent = `Audited ${new Date(r.auditedAt).toLocaleDateString("en-GB")} · newest ${r.sampleSize} long-form videos at least 14 days old${r.shortsExcluded?` · ${r.shortsExcluded} short-length videos excluded`:""}${r.cached?" · cached audit":""}`;
+  if (ch.avatar && !sample){ $("chanAvatar").src = ch.avatar; $("chanAvatar").hidden=false; $("chanInitial").hidden=true; }
+  else { $("chanAvatar").hidden=true; $("chanInitial").hidden=false; $("chanInitial").textContent=(ch.name||"?")[0]; }
+
+  // score
+  const zone = $("scoreZone");
+  if (r.score == null){
+    $("scoreNum").textContent = "–";
+    $("bandLabel").textContent = r.mode==="starter" ? "Too few videos for a score" : "Early read, no score yet";
+    $("bandLabel").style.color = "var(--muted)";
+    $("confChip").innerHTML = `${r.sampleSize} long-form videos measured · ${r.measuredCount} of 9 checks measured`;
+    $("scoreNote").textContent = `You have ${r.sampleSize} long-form videos at least 14 days old. That is too few for a score. Here is what we can already see.`;
+  } else {
+    $("bandLabel").textContent = r.band; $("bandLabel").style.color = bandColor(r.score);
+    $("confChip").innerHTML = `Confidence ${r.confidence}% · ${r.measuredCount} of 9 checks measured <span class="hatch-key" aria-hidden="true"></span> hatched = could not be measured`;
+    $("scoreNote").textContent = `Signal Score uses ${r.measuredCount} of 9 checks measured from public data.`;
+    countUp(r.score);
+    $("scoreLive").textContent = `Signal Score ${r.score}, ${r.band}, confidence ${r.confidence} percent, ${r.measuredCount} of 9 checks measured.`;
+  }
+  drawRing(r.checks);
+  $("mathBody").innerHTML = r.checks.map(c=>`<tr>
+    <td>${esc(c.name)}<div class="fine" style="margin:2px 0 0">${esc(c.evidence)}</div></td>
+    <td class="n">${c.weight}</td>
+    <td>${c.measured?`<div class="bar"><i class="${c.score<50?"low":c.score<70?"mid":""}" style="width:${c.score}%"></i></div><span class="mono">${c.score}</span>`:`<span class="hatch-key" aria-hidden="true"></span> not measured`}</td>
+    <td>${tagChip(c.tag)}</td></tr>`).join("");
+
+  // fixes
+  $("fixList").innerHTML = r.fixes.map((f,i)=>`<article class="card fix ${i===0&&f.label==="Fix first"?"first":""} fix-anim">
+    <div class="fix-top"><span class="prio ${f.label==="Next"?"next":f.label==="Test this"?"test":""}">${esc(f.label)}</span>${tagChip(f.tag)}</div>
+    <h3>${esc(f.title)}</h3>
+    <p class="evidence">${esc(f.evidence)}</p>
+    <div class="confbar"><i style="width:${f.confidence}%"></i></div>
+    <p class="conf-cap">Confidence ${f.confidence}%</p>
+    <div class="do"><b>Do this</b>${esc(f.action)}<div class="success">${esc(f.success)}</div></div>
+    <button class="why-btn" aria-expanded="false">Why we think this</button>
+    <div class="drawer"><div><ul class="why">${f.why.map(w=>`<li>${esc(w)}</li>`).join("")}<li><b>What would change our mind:</b> ${esc(f.changeMind)}</li></ul></div></div>
+  </article>`).join("") || `<div class="card">No fix stands out yet. Post 3 more videos, then re-audit.</div>`;
+  document.querySelectorAll(".why-btn").forEach(b=>b.addEventListener("click",()=>{
+    const d=b.nextElementSibling, open=d.classList.toggle("open"); b.setAttribute("aria-expanded",open);
+  }));
+  const rows=[];
+  if (r.notYet.length) rows.push(`<div class="rowline"><span class="lab">Not yet</span>${r.notYet.map(esc).join(" · ")}</div>`);
+  if (r.solid.length) rows.push(`<div class="rowline"><span class="lab">Already solid</span>${r.solid.map(esc).join(" · ")}</div>`);
+  $("fixRows").innerHTML = rows.join("");
+  requestAnimationFrame(()=>document.querySelectorAll(".fix-anim").forEach((el,i)=>setTimeout(()=>el.classList.add("in"), reduced?0:i*150)));
+
+  // chart
+  const maxOut = Math.max(1.4, ...r.videos.map(v=>v.outlier));
+  $("bars").innerHTML = r.videos.map((v,i)=>`<button class="barcol" aria-pressed="false" aria-label="${esc(v.title)}, ${fmt(v.views)} views, ${v.outlier} times median" data-i="${i}"><i class="${v.outlier>2?"hot":v.outlier<0.5?"cold":""}" style="height:${Math.max(2,v.outlier/maxOut*100)}%"></i></button>`).join("");
+  $("medianLine").style.bottom = (1/maxOut*100)+"%";
+  $("bandLine").style.bottom = (1.2/maxOut*100)+"%";
+  $("medianLabel").textContent = `median ${fmt(r.medianViews)} views${sample?" · sample":""}`;
+  document.querySelectorAll(".barcol").forEach(b=>b.addEventListener("click",()=>{
+    document.querySelectorAll(".barcol").forEach(x=>x.setAttribute("aria-pressed","false"));
+    b.setAttribute("aria-pressed","true");
+    const v=r.videos[+b.dataset.i];
+    $("barDetail").innerHTML = `<b>${esc(v.title)}</b><br><span class="mono">${fmt(v.views)} views · ${v.outlier}× median</span>${v.outlier<0.5?"<br>Below your median. This does not mean it was a bad video.":""}`;
+  }));
+  $("videoTable").innerHTML = r.videos.map(v=>`<tr><td>${esc(v.title)}</td><td class="n">${fmt(v.views)}</td><td class="n">${v.outlier}×</td></tr>`).join("");
+
+  // packaging
+  const pack = (list,cls)=>list.map(v=>`<div class="thumb">
+    ${v.thumb&&!sample?`<img class="thumb-art" src="${esc(v.thumb)}" alt="" loading="lazy" style="object-fit:cover;padding:0">`:`<div class="thumb-art ${cls}">${esc(v.title.split(" ").slice(0,3).join(" "))}</div>`}
+    <div class="t"><div>${esc(v.title)}</div><span class="badge ${v.outlier<0.5?"low":""}">${v.outlier}× median · ${fmt(v.views)} views</span></div></div>`).join("");
+  $("bestList").innerHTML = pack(r.best,"best"); $("worstList").innerHTML = pack(r.worst,"worst");
+  $("diffList").innerHTML = r.diffs.map(d=>`<li>${esc(d)}</li>`).join("");
+
+  // rhythm: 12 columns of 7
+  let rh=""; for(let w=0;w<12;w++){ rh+=`<div class="wk">`; for(let d=0;d<7;d++) rh+=`<div class="d ${r.rhythm[w*7+d]?"on":""}"></div>`; rh+=`</div>`; }
+  $("rhythm").innerHTML = rh;
+  $("rhythm").setAttribute("aria-label",`Upload rhythm: ${r.uploads12w} uploads in 12 weeks, longest gap ${r.longestGap} days`);
+  $("rhythmText").textContent = `${r.uploads12w} long-form uploads in 12 weeks. Longest gap ${r.longestGap} days. Last upload ${r.daysSinceLast} days ago.`;
+
+  $("nicheChips").innerHTML = r.topTokens.map(t=>`<span class="chip" style="font-size:${13+Math.min(9,t.count)}px">${esc(t.word)} <b>${t.count}</b></span>`).join("") || `<span class="chip">Not enough titles yet</span>`;
+  $("nicheNote").textContent = r.repetitive ? "Titles look repetitive. Viewers may read them as the same video." : "A stranger should be able to name your niche from these words.";
+
+  $("nextPlan").innerHTML = r.next3.map(p=>`<div class="card plan-card"><div class="plan-num">${p.n}</div><div><h3>${esc(p.title)}</h3><p>${esc(p.action)}</p></div></div>`).join("");
+  $("unknownList").innerHTML = r.unknown.map(u=>`<li><b>${esc(u)}</b> — needs your channel connected.</li>`).join("");
+  $("footerAudit").textContent = `This audit reads public channel data. It cannot see how YouTube's system recommends videos, and nothing here is a prediction. Results come from a sample of ${r.sampleSize} videos.${sample?" This report is sample data for an invented channel.":""}`;
+  if (r.fixes[0]) $("handoffLink").href = "https://ukhatab10.github.io/youtube-growth-agent/#fix=" + encodeURIComponent(r.fixes[0].title);
+  $("railScore").textContent = r.score ?? "–";
+  $("railConf").textContent = r.score==null ? "No score yet" : `Confidence ${r.confidence}% · ${r.measuredCount} of 9 measured`;
+  $("railFixes").innerHTML = r.fixes.map(f=>`<li>${esc(f.title)}</li>`).join("");
+  drawShare(r, sample);
+  observeReveals();
+  $("report").scrollIntoView({behavior: reduced?"auto":"smooth", block:"start"});
+}
+
+function drawRing(checks){
+  const C = 2*Math.PI*106; let offset = 0;
+  $("ringArcs").innerHTML = checks.map((c,i)=>{
+    const len = c.weight/100*C, gap = 3;
+    const el = `<circle cx="120" cy="120" r="106" stroke="${c.measured?bandColor(c.score):"url(#hatch)"}"
+      stroke-dasharray="${Math.max(0,len-gap)} ${C-len+gap}" stroke-dashoffset="${-offset}"
+      style="transition:stroke-dasharray 600ms ease ${reduced?0:i*120}ms"><title>${esc(c.name)}: ${c.measured?c.score:"not measured"}</title></circle>`;
+    offset += len; return el;
+  }).join("");
+}
+function countUp(target){
+  const el=$("scoreNum");
+  if (reduced){ el.textContent=target; return; }
+  const t0=performance.now();
+  (function step(t){ const p=Math.min(1,(t-t0)/1200), e=1-Math.pow(1-p,4);
+    el.textContent=Math.round(target*e);
+    if(p<1) requestAnimationFrame(step); else if(navigator.vibrate) navigator.vibrate(8);
+  })(t0);
+}
+function observeReveals(){
+  const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");io.unobserve(e.target);}}),{threshold:.15});
+  document.querySelectorAll(".reveal").forEach(el=>io.observe(el));
+}
+function wireDrawer(btn,drawer){ $(btn).addEventListener("click",()=>{ const d=$(drawer),o=d.classList.toggle("open"); $(btn).setAttribute("aria-expanded",o); }); }
+wireDrawer("mathBtn","mathDrawer"); wireDrawer("tableBtn","tableDrawer");
+
+function drawShare(r, sample){
+  const c=$("shareCanvas"), x=c.getContext("2d");
+  x.fillStyle="#101114"; x.fillRect(0,0,1080,1350);
+  x.fillStyle="#f5f5f4"; x.font="700 54px system-ui,sans-serif";
+  x.fillText(r.channel.name.slice(0,26),80,140);
+  x.fillStyle="#a7a9ae"; x.font="400 36px system-ui,sans-serif";
+  x.fillText((r.channel.handle||"")+(sample?" · sample data":""),80,200);
+  x.strokeStyle="#34363f"; x.lineWidth=26;
+  x.beginPath(); x.arc(540,560,230,0,Math.PI*2); x.stroke();
+  if (r.score!=null){ x.strokeStyle="#5eead4"; x.beginPath(); x.arc(540,560,230,-Math.PI/2,-Math.PI/2+Math.PI*2*r.score/100); x.stroke(); }
+  x.fillStyle="#f5f5f4"; x.font="700 220px ui-monospace,monospace"; x.textAlign="center";
+  x.fillText(r.score??"–",540,640);
+  x.font="400 38px system-ui,sans-serif"; x.fillStyle="#c2c4c7";
+  x.fillText("Signal Score",540,710);
+  x.fillText(r.score==null?"Early read":`Confidence ${r.confidence}% · ${r.measuredCount} of 9 measured`,540,880);
+  x.fillStyle="#f5f5f4"; x.font="700 44px system-ui,sans-serif";
+  if (r.fixes[0]) x.fillText("My #1 fix: "+r.fixes[0].title.slice(0,34),540,990);
+  if (r.best[0]){ x.font="400 38px system-ui,sans-serif"; x.fillStyle="#c2c4c7";
+    x.fillText(`Best video: ${r.best[0].outlier}× my median`,540,1070); }
+  x.font="400 30px system-ui,sans-serif"; x.fillStyle="#a7a9ae";
+  x.fillText("Measured from public data. Not an algorithm score.",540,1260);
+  x.textAlign="left";
+}
+function shareFile(cb){ $("shareCanvas").toBlob(b=>cb(new File([b],`signal-${(REPORT?.channel.handle||"channel").replace("@","")}.png`,{type:"image/png"}),b),"image/png"); }
+$("shareBtn").addEventListener("click",()=>shareFile(async(file)=>{
+  if (navigator.canShare && navigator.canShare({files:[file]})) { try{ await navigator.share({files:[file],title:"My Channel Diagnostic result"}); }catch{} }
+  else $("shareMsg").textContent="Sharing is not available here. Use Download PNG instead.";
+}));
+$("downloadBtn").addEventListener("click",()=>shareFile((file,blob)=>{
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=file.name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}));
+
+/* Sample fallback: plan worked example, score 53. Only used when the worker
+   is not configured or unreachable, and labelled sample everywhere. */
+function sampleReport(){
+  const titles=["I Cooked Rice 7 Ways","Cheap Dinner in 10 Minutes","Why Your Eggs Stick","5 Pantry Meals Under $3","Knife Skills Nobody Teaches","Street Food at Home","One Pot Chicken Rice","Breakfast Mistakes","Sauce Basics in 8 Minutes","Tiny Kitchen, Big Meals"];
+  const mult=[3.4,2.6,2.2,1.9,1.6,1.3,1.15,1.0,0.95,0.9,0.85,0.8,0.75,0.7,0.65,0.6,0.58,0.55,0.5,0.48,0.45,0.42,0.4,0.38,0.35,0.33,0.3];
+  const videos=mult.map((m,i)=>({id:"sample"+i,title:titles[i%titles.length]+" "+(i+1),views:Math.round(1240*m),outlier:m,thumb:""})).reverse();
+  const ck=(id,name,weight,score,confidence,tag,evidence)=>({id,name,weight,score,measured:score!=null,confidence,tag,evidence});
+  return { sample:true, mode:"full", auditedAt:new Date().toISOString(), sampleSize:27, shortsExcluded:0,
+    medianViews:1240, score:53, band:"Needs work", confidence:61, measuredCount:7,
+    channel:{name:"Sample Kitchen Lab",handle:"@samplekitchenlab",subscribers:650,avatar:""},
+    checks:[ck("title","Title clarity",14,46,.78,"Interpretation","Sample evidence."),
+      ck("thumbnail","Thumbnail readability",14,38,.78,"Interpretation","Sample evidence."),
+      ck("upload","Upload rhythm",10,55,.78,"Verified","Sample evidence."),
+      ck("topic","Topic opportunity",12,null,0,"Unknown","Topic check is opt-in and off for this audit."),
+      ck("length","Length fit",6,72,.78,"Interpretation","Sample evidence."),
+      ck("hook","First 30 seconds",10,null,0,"Unknown","Cannot be measured from public data."),
+      ck("niche","Niche clarity",12,64,.78,"Interpretation","Sample evidence."),
+      ck("reactions","Reactions per 1,000 views",4,58,.78,"Verified","Sample evidence. This is not CTR."),
+      ck("outlier","Outlier strength",18,55,.78,"Verified","Sample evidence.")],
+    fixes:[{label:"Fix first",tag:"Interpretation",title:"Repackage your last 6 videos",confidence:71,
+        evidence:"Best 5 videos: 2.4× median. Last 6 videos: 0.6× median.",
+        action:"New title and thumbnail for each: one clear promise, few large words.",
+        success:"Success: median outlier of your next 3 videos at or above 1.2×.",
+        why:["Sample report. Connect the worker for real evidence."],changeMind:"If the next 3 videos stay under 1.2× median, re-audit."},
+      {label:"Next",tag:"Verified",title:"Close the upload gaps",confidence:66,
+        evidence:"Longest gap 23 days in sample data.",action:"Pick a cadence you can hold for 12 weeks.",
+        success:"Success: median outlier of your next 3 videos at or above 1.2×.",
+        why:["Sample report."],changeMind:"Re-audit after 3 videos."},
+      {label:"Test this",tag:"Hypothesis",title:"Test one topic your best video showed",confidence:44,
+        evidence:"One possibility, based on sample data.",action:"Make one follow-up on your best topic, new angle.",
+        success:"Success: median outlier of your next 3 videos at or above 1.2×.",
+        why:["Sample report."],changeMind:"Re-audit after 3 videos."}],
+    notYet:["Topic opportunity check"], solid:["Length fit"],
+    diffs:["Best titles average 46 characters. Worst average 71.","Best thumbnails use about 2.1 words. Worst use about 6.4."],
+    topTokens:[{word:"rice",count:9},{word:"dinner",count:7},{word:"kitchen",count:6},{word:"cheap",count:5}],
+    repetitive:false, rhythm:Array.from({length:84},(_,i)=>[3,10,17,24,31,38,45,52,59,66,73,80,6,13,20,27,34].includes(i)?1:0),
+    longestGap:23, daysSinceLast:4, uploads12w:17, videos,
+    best:[...videos].sort((a,b)=>b.outlier-a.outlier).slice(0,5),
+    worst:[...videos].sort((a,b)=>a.outlier-b.outlier).slice(0,5),
+    next3:[{n:1,title:"Repackage your last 6 videos",action:"New title and thumbnail for each."},
+           {n:2,title:"Close the upload gaps",action:"Hold one cadence for 12 weeks."},
+           {n:3,title:"Test one topic that worked",action:"Follow up your best video, new angle."}],
+    unknown:["CTR (thumbnail click-through rate)","Retention and average view duration","Traffic sources","Impressions","Subscriber conversion per video","First-30-seconds hook strength"]};
+}
+
+async function runAudit(input){
+  const note=$("statusNote"); note.hidden=true;
+  $("report").hidden=true; $("rail").hidden=true; $("loading").hidden=false;
+  const steps=[...document.querySelectorAll("#loadSteps li")];
+  steps.forEach(s=>s.className=""); steps[0].className="doing";
+  let step=0; const timer=setInterval(()=>{ if(step<4){steps[step].className="done";step++;steps[step].className="doing";} },650);
+  const finish=()=>{clearInterval(timer);steps.forEach(s=>s.className="done");};
+  if (WORKER_URL.includes("REPLACE-WITH")){
+    await new Promise(r=>setTimeout(r,1400)); finish();
+    note.hidden=false;
+    note.innerHTML="<b>Sample data:</b> the live worker is not connected yet, so this report runs on built-in sample data for an invented channel. Paste the worker URL into WORKER_URL in this file to go live (see README-LAUNCH.md).";
+    render(sampleReport(), true); return;
+  }
+  try{
+    const res=await fetch(`${WORKER_URL}/audit?c=${encodeURIComponent(input)}`);
+    const data=await res.json().catch(()=>({}));
+    finish();
+    if (!res.ok || data.error){
+      $("loading").hidden=true; note.hidden=false;
+      note.textContent=data.error||"Audit failed. Check the link and try again.";
+      return;
+    }
+    render(data, false);
+  }catch(e){
+    finish();
+    note.hidden=false;
+    note.innerHTML="<b>Sample data:</b> the live worker could not be reached, so this report runs on built-in sample data for an invented channel. Nothing here is your channel's data.";
+    render(sampleReport(), true);
+  }
+}
+$("auditForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  const v=$("channelInput").value.trim();
+  if(!v){ $("channelInput").focus(); return; }
+  runAudit(v);
+});
+</script>
+
+</body>
+</html>
