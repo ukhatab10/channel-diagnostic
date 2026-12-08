@@ -268,6 +268,7 @@ async function audit(env, input) {
     avatar: item.snippet.thumbnails?.medium?.url || "",
     subscribers: item.statistics.hiddenSubscriberCount ? null : +(item.statistics.subscriberCount || 0),
     videoCount: +(item.statistics.videoCount || 0),
+    totalViews: item.statistics.viewCount == null ? null : +(item.statistics.viewCount || 0),
   };
   return { ...analyze(channel, videos), unitsUsed: units };
 }

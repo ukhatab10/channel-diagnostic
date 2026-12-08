@@ -134,6 +134,19 @@ td.n,th.n{text-align:right;font-family:var(--font-mono);font-variant-numeric:tab
 .band-line{position:absolute;left:0;right:0;border-top:1px dotted var(--faint);pointer-events:none}
 .chart-axis{display:flex;justify-content:space-between;color:var(--faint);font-size:12px;margin-top:8px}
 .bar-detail{margin-top:14px;background:var(--surface-2);border-radius:var(--radius-sm);padding:14px 16px;font-size:15px;min-height:56px}
+/* views tracker */
+.tracker-top{display:flex;gap:24px;flex-wrap:wrap;align-items:baseline;margin-bottom:18px}
+.tracker-total{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:40px;font-weight:700;line-height:1.1}
+.tracker-lab{color:var(--faint);font-size:13px}
+.tracker-delta{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:17px;font-weight:700}
+.tracker-delta.up{color:var(--good)} .tracker-delta.down{color:var(--bad)} .tracker-delta.flat{color:var(--muted)}
+.tracker-bars{display:flex;align-items:flex-end;gap:4px;height:96px;border-bottom:1px solid var(--line);padding-top:8px}
+.tracker-bars i{flex:1 1 0;min-width:6px;background:var(--signal);border-radius:4px 4px 0 0;display:block}
+.tracker-bars i:last-child{background:var(--accent)}
+.tracker-axis{display:flex;justify-content:space-between;color:var(--faint);font-size:12px;margin:8px 0 16px}
+.tracker-list{list-style:none;margin:0;padding:0}
+.tracker-list li{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+.tracker-list .mono{color:var(--text)}
 /* packaging */
 .pack-grid{display:grid;grid-template-columns:1fr;gap:20px}
 @media(min-width:640px){.pack-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
@@ -293,6 +306,20 @@ img.thumb-art{background:var(--surface-2)}
       </div>
     </section>
 
+    <section aria-label="Views tracker" class="reveal" id="trackerSection" hidden>
+      <div class="sec-head"><h2>Views tracker</h2><p>Saved on this device each time you audit. Come back and watch it move.</p></div>
+      <div class="card">
+        <div class="tracker-top">
+          <div><div class="tracker-lab">Total channel views now</div><div class="tracker-total" id="trackerTotal">–</div></div>
+          <div><div class="tracker-lab">Since your last check</div><div class="tracker-delta flat" id="trackerDelta">First check saved</div></div>
+        </div>
+        <div class="tracker-bars" id="trackerBars" role="img" aria-label="Total views history"></div>
+        <div class="tracker-axis"><span id="trackerFirst"></span><span>each bar is one check</span><span id="trackerLast"></span></div>
+        <ul class="tracker-list" id="trackerList"></ul>
+        <p class="fine">Snapshots stay in this browser only. Nothing is uploaded.</p>
+      </div>
+    </section>
+
     <section aria-label="Packaging comparison" class="reveal">
       <div class="sec-head"><h2>Packaging: best 5 vs worst 5</h2><p>Real thumbnails from public data.</p></div>
       <div class="card">
@@ -361,7 +388,7 @@ img.thumb-art{background:var(--surface-2)}
 
   <footer>
     <p id="footerAudit">This audit reads public channel data. It cannot see how YouTube's system recommends videos, and nothing here is a prediction.</p>
-    <p>We read public channel data only. We do not store it. Audits are cached for 6 hours so repeat checks cost nothing.</p>
+    <p>We read public channel data only. Views tracker snapshots are stored in your browser only, never uploaded. Audits are cached for 6 hours so repeat checks cost nothing.</p>
     <p><a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a> · <a href="https://policies.google.com/privacy">Google Privacy Policy</a></p>
   </footer>
 </div>
@@ -384,6 +411,62 @@ function bandColor(score){return score>=85?"var(--good)":score>=70?"#84cc16":sco
 function tagChip(tag){
   const cls={Verified:"v",Interpretation:"i",Hypothesis:"h",Unknown:"u"}[tag]||"u";
   return `<span class="tag"><span class="dot ${cls}"></span>${esc(tag)}</span>`;
+}
+
+/* Views tracker: per-channel snapshots in localStorage, live audits only. */
+const TRACKER_KEY = "cd-views-tracker-v1";
+function trackerLoad(){
+  try { return JSON.parse(localStorage.getItem(TRACKER_KEY)) || {}; } catch { return {}; }
+}
+function trackerSave(r){
+  const ch = r.channel;
+  if (ch.totalViews == null) return null;
+  const key = ch.id || (ch.handle || ch.name || "").toLowerCase();
+  if (!key) return null;
+  const store = trackerLoad();
+  const list = Array.isArray(store[key]) ? store[key] : [];
+  const snap = { date: new Date().toISOString(), subscribers: ch.subscribers ?? null,
+    totalViews: ch.totalViews, medianViews: r.medianViews ?? null, score: r.score ?? null };
+  const last = list[list.length - 1];
+  // Same day, same total: refresh that snapshot instead of stacking duplicates.
+  if (last && last.totalViews === snap.totalViews && last.date.slice(0,10) === snap.date.slice(0,10)) list[list.length - 1] = snap;
+  else list.push(snap);
+  store[key] = list.slice(-60);
+  try { localStorage.setItem(TRACKER_KEY, JSON.stringify(store)); } catch {}
+  return store[key];
+}
+function renderTracker(r, sample){
+  const sec = $("trackerSection");
+  if (sample) { sec.hidden = true; return; }
+  const list = trackerSave(r);
+  sec.hidden = false;
+  if (!list || !list.length){
+    $("trackerTotal").textContent = "–";
+    $("trackerDelta").textContent = "Total views not in this audit yet";
+    $("trackerDelta").className = "tracker-delta flat";
+    $("trackerBars").innerHTML = ""; $("trackerList").innerHTML = "";
+    $("trackerFirst").textContent = ""; $("trackerLast").textContent = "";
+    return;
+  }
+  const cur = list[list.length - 1], prev = list.length > 1 ? list[list.length - 2] : null;
+  $("trackerTotal").textContent = fmt(cur.totalViews);
+  const dEl = $("trackerDelta");
+  if (!prev){ dEl.textContent = "First check saved — audit again later to see movement"; dEl.className = "tracker-delta flat"; }
+  else {
+    const d = cur.totalViews - prev.totalViews;
+    const pct = prev.totalViews ? (d / prev.totalViews * 100) : 0;
+    dEl.textContent = `${d > 0 ? "+" : ""}${fmt(d)} views (${d > 0 ? "+" : ""}${pct.toFixed(2)}%)`;
+    dEl.className = "tracker-delta " + (d > 0 ? "up" : d < 0 ? "down" : "flat");
+  }
+  const vals = list.map(s => s.totalViews);
+  const min = Math.min(...vals), max = Math.max(...vals), span = max - min;
+  $("trackerBars").innerHTML = list.map(s =>
+    `<i style="height:${span ? 18 + (s.totalViews - min) / span * 82 : 60}%" title="${esc(s.date.slice(0,10))}: ${fmt(s.totalViews)} views"></i>`).join("");
+  $("trackerBars").setAttribute("aria-label", `Total views history, ${list.length} checks, latest ${fmt(cur.totalViews)} views`);
+  $("trackerFirst").textContent = list[0].date.slice(0,10);
+  $("trackerLast").textContent = cur.date.slice(0,10);
+  $("trackerList").innerHTML = [...list].slice(-5).reverse().map(s =>
+    `<li><span>${esc(new Date(s.date).toLocaleDateString("en-GB"))}</span><span class="mono">${fmt(s.totalViews)} views</span><span>${s.subscribers == null ? "subs hidden" : fmt(s.subscribers) + " subs"}</span><span>median ${s.medianViews == null ? "–" : fmt(Math.round(s.medianViews))}</span><span>score ${s.score ?? "–"}</span></li>`).join("");
 }
 
 function render(r, sample){
@@ -477,6 +560,7 @@ function render(r, sample){
   $("railScore").textContent = r.score ?? "–";
   $("railConf").textContent = r.score==null ? "No score yet" : `Confidence ${r.confidence}% · ${r.measuredCount} of 9 measured`;
   $("railFixes").innerHTML = r.fixes.map(f=>`<li>${esc(f.title)}</li>`).join("");
+  renderTracker(r, sample);
   drawShare(r, sample);
   observeReveals();
   $("report").scrollIntoView({behavior: reduced?"auto":"smooth", block:"start"});
